@@ -1,0 +1,151 @@
+// Path Planning and Memory Robot
+#include <Arduino.h>
+#include <EEPROM.h>
+// Pin Definitions
+const int IR_LEFT = 25;
+const int IR_RIGHT = 26;
+const int MOTOR_L_FWD = 23;
+const int MOTOR_L_BACK = 15;
+const int MOTOR_R_FWD = 27;
+const int MOTOR_R_BACK = 19;
+const int BUTTON_PIN = 14; // Button to switch modes
+// EEPROM settings
+const int EEPROM_SIZE = 512;
+const int MAX_STEPS = 100;
+int pathIndex = 0;
+int recordedSteps[MAX_STEPS]; // 0=forward, 1=left, 2=right, 3=stop
+// Mode definitions
+enum Mode { IDLE, RECORDING, PLAYBACK };
+Mode currentMode = IDLE;
+void setup() {
+Serial.begin(115200);
+pinMode(IR_LEFT, INPUT);
+pinMode(IR_RIGHT, INPUT);
+pinMode(MOTOR_L_FWD, OUTPUT);
+pinMode(MOTOR_L_BACK, OUTPUT);
+pinMode(MOTOR_R_FWD, OUTPUT);
+pinMode(MOTOR_R_BACK, OUTPUT);
+pinMode(BUTTON_PIN, INPUT_PULLUP);
+EEPROM.begin(EEPROM_SIZE);
+Serial.println("=== Path Planning Robot ===");
+Serial.println("Press button to start RECORDING mode");
+Serial.println("Press button again during recording to start PLAYBACK");
+}
+void recordMotion(int motion) {
+if (pathIndex < MAX_STEPS) {
+recordedSteps[pathIndex] = motion;
+EEPROM.write(pathIndex, motion);
+EEPROM.commit();
+pathIndex++;
+Serial.print("Recorded step ");
+Serial.print(pathIndex);
+Serial.print(": ");
+Serial.println(motion);
+} else {
+Serial.println("Memory full!");
+}
+}
+void playbackPath() {
+Serial.println("Starting playback...");
+for (int i = 0; i < pathIndex; i++) {
+int motion = recordedSteps[i];
+switch (motion) {
+  case 0:  // Forward
+    moveForward();
+    delay(500);
+    break;
+  case 1:  // Left turn
+    turnLeft();
+    delay(600);
+    break;
+  case 2:  // Right turn
+    turnRight();
+    delay(600);
+    break;
+  case 3:  // Stop
+    stopMotors();
+    delay(500);
+    break;
+}
+
+
+}
+stopMotors();
+Serial.println("Playback complete!");
+}
+void moveForward() {
+digitalWrite(MOTOR_L_FWD, HIGH);
+digitalWrite(MOTOR_L_BACK, LOW);
+digitalWrite(MOTOR_R_FWD, HIGH);
+digitalWrite(MOTOR_R_BACK, LOW);
+}
+void turnLeft() {
+digitalWrite(MOTOR_L_FWD, LOW);
+digitalWrite(MOTOR_L_BACK, HIGH);
+digitalWrite(MOTOR_R_FWD, HIGH);
+digitalWrite(MOTOR_R_BACK, LOW);
+}
+void turnRight() {
+digitalWrite(MOTOR_L_FWD, HIGH);
+digitalWrite(MOTOR_L_BACK, LOW);
+digitalWrite(MOTOR_R_FWD, LOW);
+digitalWrite(MOTOR_R_BACK, HIGH);
+}
+void stopMotors() {
+digitalWrite(MOTOR_L_FWD, LOW);
+digitalWrite(MOTOR_L_BACK, LOW);
+digitalWrite(MOTOR_R_FWD, LOW);
+digitalWrite(MOTOR_R_BACK, LOW);
+}
+void loop() {
+// Check button press
+if (digitalRead(BUTTON_PIN) == LOW) {
+delay(100); // Debounce
+if (digitalRead(BUTTON_PIN) == LOW) {
+if (currentMode == IDLE) {
+currentMode = RECORDING;
+pathIndex = 0;
+Serial.println(">>> RECORDING MODE STARTED");
+Serial.println("Manually guide the robot through the desired path");
+Serial.println("Press button again to switch to PLAYBACK");
+} else if (currentMode == RECORDING) {
+currentMode = PLAYBACK;
+Serial.println(">>> SWITCHING TO PLAYBACK MODE");
+stopMotors();
+delay(1000);
+playbackPath();
+currentMode = IDLE;
+}
+  while (digitalRead(BUTTON_PIN) == LOW) {
+    delay(10);  // Wait for button release
+  }
+  delay(100);  // Debounce on release
+}
+
+
+}
+// RECORDING mode: read sensors and record manual movements
+if (currentMode == RECORDING) {
+int leftSensor = digitalRead(IR_LEFT);
+int rightSensor = digitalRead(IR_RIGHT);
+if (leftSensor == 0 && rightSensor == 0) {
+  moveForward();
+  recordMotion(0);
+  delay(500);
+} else if (leftSensor == 0 && rightSensor == 1) {
+  turnLeft();
+  recordMotion(1);
+  delay(600);
+} else if (leftSensor == 1 && rightSensor == 0) {
+  turnRight();
+  recordMotion(2);
+  delay(600);
+} else {
+  stopMotors();
+  recordMotion(3);
+  delay(200);
+}
+
+
+}
+}
